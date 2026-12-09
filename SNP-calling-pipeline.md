@@ -1,7 +1,7 @@
 ## FastQC, FastP, BWA-MEM, BCFtools
 This should be able to go through all raw reads and process them into a .vcf.gz file and have txt files in a filtered folder.
 
-Raw data files should be in a directory titled raw_data
+Raw data files in working directory
 
 Check step 3 to change reference genome
 
@@ -32,7 +32,7 @@ mkdir -p bcftools_output/filtered
 mkdir -p bcftools_output/stats
 
 ## 01 Run FastQC and MultiQC
-for file in raw_data/*fastq.gz
+for file in *fastq.gz
 do
     fastqc -t 2 "$file" -o fastqc_output
 done
