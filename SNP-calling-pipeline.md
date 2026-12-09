@@ -21,7 +21,7 @@ Check step 3 to change reference genome
 #SBATCH --mail-user=lcoope33@vols.utk.edu
 
 module load anaconda3
-        source $(conda info --base)/etc/profile.d/conda.sh
+source $(conda info --base)/etc/profile.d/conda.sh
 conda activate snps
 
 mkdir -p fastqc_output
@@ -42,20 +42,18 @@ multiqc fastqc_output -o fastqc_output
 ## 02 Run all files through fastp
 for R1 in *_R1.fastq.gz
 do
-    basename=$(echo "$R1" | sed 's/_R1.fastq.gz//')
-    echo $R1
-    echo $basename
-
+    basename="${R1%_R1.fastq.gz}"
+    echo "$R1"
+    echo "$basename"
 
     fastp   --in1 "${basename}_R1.fastq.gz" \
-        --out1 fastp_output/${basename}_R1.trimmed.fastq.gz \
+        --out1 "fastp_output/${basename}_R1.trimmed.fastq.gz" \
         --in2 "${basename}_R2.fastq.gz" \
-        --out2 fastp_output/${basename}_R2.trimmed.fastq.gz \
+        --out2 "fastp_output/${basename}_R2.trimmed.fastq.gz" \
         --detect_adapter_for_pe \
         --thread 2 \
-        --json fastp_output/${basename}_R1.fastp.json \
-        --html fastp_output/${basename}_R1.fastp.html
-
+        --json "fastp_output/${basename}.fastp.json" \
+        --html "fastp_output/${basename}.fastp.html"
 done
 
 multiqc fastp_output -o fastp_output
@@ -71,17 +69,11 @@ if [ ! -f "${GENOME}.fai" ]; then
     samtools faidx "$GENOME"
 fi
 
-##BWA-mem2
-
+## 03b BWA-mem2
 for R1 in fastp_output/*_R1.trimmed.fastq.gz
 do
-    # Get filename only
     R1_FILENAME="${R1##*/}"
-
-    # Remove _R1.trimmed.fastq.gz to get sample name
     SAMPLE="${R1_FILENAME%_R1.trimmed.fastq.gz}"
-
-    # Find corresponding R2
     R2="fastp_output/${SAMPLE}_R2.trimmed.fastq.gz"
 
     echo "Processing sample: $SAMPLE"
@@ -110,10 +102,11 @@ done
 # Check ploidy!
 
 VCF_PREFIX="FP"
+RAW_VCF="bcftools_output/${VCF_PREFIX}.raw.vcf.gz"
+FILTERED_VCF="bcftools_output/filtered/${VCF_PREFIX}.filtered.vcf.gz"
 
 echo "BAM files:"
 ls -lh bwa_output/*.sorted.bam
-
 
 bcftools mpileup \
     -Ou \
@@ -126,35 +119,33 @@ bcftools mpileup \
     -m \
     -v \
     --ploidy 2 \
-    -Ob \
-    -o "bcftools_output/${VCF_PREFIX}.raw.vcf.gz"
+    -Oz \
+    -o "$RAW_VCF"
 
-#Use if keeping indels
+bcftools index "$RAW_VCF"
+
+# Use if keeping indels (then point the filter input at the normalized file)
 #mkdir -p bcftools_output/normalized
 #bcftools norm \
 #    -f "$GENOME" \
 #    -m -any \
-#    "bcftools_output/${VCF_PREFIX}.raw.vcf.gz" \
+#    "$RAW_VCF" \
 #    -Oz \
 #    -o "bcftools_output/normalized/${VCF_PREFIX}.norm.vcf.gz"
 
-
-
+# bcftools filter allows only one of -i / -e, so the conditions are combined
+# into a single exclude expression. Sites meeting any condition get LOWQUAL.
 bcftools filter \
-    -i 'TYPE="snp" & INFO/MQ>=40 & FORMAT/DP>=10'
-    -e 'QUAL < 30 || FORMAT/DP < 5 || FORMAT/DP > 100' \
+    -e 'TYPE!="snp" || INFO/MQ<40 || QUAL<30 || FORMAT/DP<10 || FORMAT/DP>100' \
     -s LOWQUAL \
     -Oz \
-    -o "bcftools_output/filtered/${VCF_PREFIX}.filtered.vcf.gz" \
-    "bcftools_output/normalized/${VCF_PREFIX}.norm.vcf.gz"
+    -o "$FILTERED_VCF" \
+    "$RAW_VCF"
 
-
-bcftools index \
-    "bcftools_output/filtered/${VCF_PREFIX}.filtered.vcf.gz"
-
+bcftools index "$FILTERED_VCF"
 
 bcftools stats \
-    "bcftools_output/stats/${VCF_PREFIX}.filtered.vcf.gz" \
+    "$FILTERED_VCF" \
     > "bcftools_output/stats/${VCF_PREFIX}.filtered.stats.txt"
 ```
 
