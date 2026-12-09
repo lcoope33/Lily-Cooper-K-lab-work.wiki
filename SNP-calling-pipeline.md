@@ -148,6 +148,17 @@ bcftools stats \
     "$FILTERED_VCF" \
     > "bcftools_output/stats/${VCF_PREFIX}.filtered.stats.txt"
 ```
+> Keeps biallelic SNPs only.
+
+> Drops sites with low mapping quality or QUAL.
+
+> Sets genotypes with depth under 10 or over 100 to missing (| applies the test per sample).
+
+> Recomputes missingness and MAF after that masking.
+
+> Keeps sites genotyped in at least 90% of samples with MAF of at least 0.05.
+
+> Samples with high missingness should be checked and removed separately (bcftools stats -s - or PLINK --missing).
 
 ## Running Tassel for vcf to hmp
 
