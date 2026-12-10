@@ -1,0 +1,170 @@
+## QC Analysis 
+To check for read depth, and trimming needs
+```bash
+#!/bin/bash
+#SBATCH --job-name=fastqc
+#SBATCH --account=ISAAC-UTK0377
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=4
+#SBATCH --partition=short
+#SBATCH --qos=short
+#SBATCH --time=0-2:00:00
+#SBATCH --output=fastqc.out
+#SBATCH --error=fastqc.err
+#SBATCH --mail-type=BEGIN,END,FAILED
+#SBATCH --mail-user=lcoope33@vols.utk.edu
+
+# Activate the conda environment
+eval "$(conda shell.bash hook)"
+conda activate rnaseq
+
+# make output dir if it doesn't already exist
+mkdir -p fastqc_output
+
+# run fastqc on all files
+fastqc --outdir ./fastqc_output -t 4 /lustre/isaac24/proj/UTK....*.fastq.gz
+
+# summarize with multiqc
+multiqc ./fastqc_output
+```
+
+## STAR
+Index first:
+```bash
+#!/bin/bash
+#SBATCH --job-name=star_index
+#SBATCH --account=ISAAC-UTK0377
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=10
+#SBATCH --partition=short
+#SBATCH --qos=short
+#SBATCH --time=0-2:00:00
+#SBATCH --output=star_index.out
+#SBATCH --error=star_index.err
+#SBATCH --mail-type=BEGIN,END,FAILED
+#SBATCH --mail-user=lcoope33@vols.utk.edu
+
+# Activate the conda environment
+eval "$(conda shell.bash hook)"
+conda activate rnaseq
+
+mkdir -p Star_index
+
+STAR \
+--runMode genomeGenerate \
+--genomeDir ./Star_index \
+--genomeFastaFiles /lustre/isaac24/proj/UTK...*.fna \
+--runThreadN 8 \
+--genomeSAindexNbases 12 \ # number of bases of the SA pre-indexing string; smaller for smaller genomes
+--sjdbGTFfile /lustre/isaac24/proj/UTK.../*.gff \
+--sjdbGTFtagExonParentTranscript Parent \ # Parent: GFF3 formatted annotation file
+--sjdbOverhang 149 # This length should be equal to the ReadLength-1, where ReadLength is the length of the reads.
+```
+Now align and count:
+```bash
+#!/bin/bash
+#SBATCH --job-name=star
+#SBATCH --account=ISAAC-UTK0377
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=10
+#SBATCH --partition=short
+#SBATCH --qos=short
+#SBATCH --time=0-2:00:00
+#SBATCH --output=star.out
+#SBATCH --error=star.err
+#SBATCH --mail-type=BEGIN,END,FAILED
+#SBATCH --mail-user=lcoope33@vols.utk.edu
+
+# Activate the conda environment
+eval "$(conda shell.bash hook)"
+conda activate rnaseq
+
+# Run star on each of the sequence sets
+for R1 in /lustre/isaac24/proj/UTK.../*1.fastq.gz
+do
+    # Get R2 name by switching the _1 with _2, retaining the full path
+    R2="${R1/_1.fastq/_2.fastq}"
+
+    # Build a short sample name.
+    # Step 1: ${VAR##*/} removes everything up to and including the last "/", i.e. remove path
+    # Step 2: ${VAR%pattern} removes "pattern" from the END, leaving just the sample name
+    SAMPLE="${R1##*/}"
+    SAMPLE="${SAMPLE%_1.fastq.gz}"
+
+    echo "$R1 $R2 $SAMPLE"
+
+    STAR \
+     --quantMode GeneCounts \
+     --genomeDir ./Star_index \
+     --readFilesIn $R1 $R2 \
+     --readFilesCommand zcat \
+     --outFileNamePrefix ${SAMPLE}. \
+     --outSAMtype BAM SortedByCoordinate \
+     --runThreadN 8 \
+     --outTmpDir ./tmp_${SAMPLE}
+
+done
+```
+## FeatureCounts
+Use when uou already have BAM files, want to test different counting parameters or GTF versions without re-aligning, need exon/bin/custom feature counts, or want a multi-sample count table with built-in gene lengths.
+```bash
+#!/bin/bash
+#SBATCH --job-name=featurecounts
+#SBATCH --account=ISAAC-UTK0377
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=10
+#SBATCH --partition=short
+#SBATCH --qos=short
+#SBATCH --time=0-2:00:00
+#SBATCH --output=counts.out
+#SBATCH --error=counts.err
+#SBATCH --mail-type=BEGIN,END,FAILED
+#SBATCH --mail-user=lcoope33@vols.utk.edu
+
+# Activate the conda environment
+eval "$(conda shell.bash hook)"
+conda activate rnaseq
+
+# Run star on each of the sequence sets
+for BAM in /lustre/isaac24/proj/UTK.../*bam
+do
+
+    # Build a short sample name. ../02_star/Col_0h_rep1Aligned.sortedByCoord.out.bam
+    # Step 1: ${VAR##*/} removes everything up to and including the last "/", i.e. remove path
+    # Step 2: ${VAR%pattern} removes "pattern" from the END, leaving just the sample name
+    SAMPLE="${BAM##*/}"
+    SAMPLE="${SAMPLE%Aligned.sortedByCoord.out.bam}"
+
+    echo "$BAM $SAMPLE"
+
+    featureCounts \
+    -p \
+    -s 2 \
+    -T 8 \
+    -t gene \
+    -g ID \
+    -F GTF \
+    -a /lustre/isaac24/proj/UTK.../*.gff \
+    -o ${SAMPLE}.counts.txt \
+    $BAM
+done
+
+## Stats
+
+```bash
+mkdir -p stats
+
+for bamfile in *sorted.bam
+do
+    # Remove .sorted.bam from the filename to get the sample ID
+    SAMPLE=${bamfile%.sorted.bam}
+    echo $SAMPLE
+
+    samtools stats -@ 2 "$bamfile" > "stats/${SAMPLE}.stats.txt"
+    samtools flagstat -@ 2 "$bamfile" > "stats/${SAMPLE}.flagstat.txt"
+    samtools coverage "$bamfile" > "stats/${SAMPLE}.coverage.txt"
+
+done
+
+multiqc stats -o stats
+```
