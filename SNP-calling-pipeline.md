@@ -3,7 +3,7 @@ This should be able to go through all raw reads and process them into a .vcf.gz 
 
 Raw data files in working directory
 
-Check step 3 to change reference genome
+Check step 3 to change reference genome, and check genome index line!
 
 
 ```bash
@@ -62,7 +62,7 @@ multiqc fastp_output -o fastp_output
 GENOME="Fraxinus_pennsylvanica_PE-57.fasta"
 
 # BWA-MEM2 index
-# bwa-mem2 index "$GENOME"
+bwa-mem2 index "$GENOME"
 
 # Samtools FASTA index
 if [ ! -f "${GENOME}.fai" ]; then
