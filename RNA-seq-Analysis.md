@@ -66,7 +66,7 @@ Now align and count:
 #SBATCH --job-name=star
 #SBATCH --account=ISAAC-UTK0377
 #SBATCH --nodes=1
-#SBATCH --ntasks-per-node=10
+#SBATCH --ntasks-per-node=48
 #SBATCH --partition=short
 #SBATCH --qos=short
 #SBATCH --time=0-2:00:00
@@ -80,27 +80,28 @@ eval "$(conda shell.bash hook)"
 conda activate rnaseq
 
 # Run star on each of the sequence sets
-for R1 in /lustre/isaac24/proj/UTK.../*1.fastq.gz
+for R1 in /lustre/isaac24/scratch/lcoope33/SeptoriaGlycinesAssembly/RNAseq/SG026_w_star/fastp_output/*_R1.trimmed.fastq.gz
 do
-    # Get R2 name by switching the _1 with _2, retaining the full path
-    R2="${R1/_1.fastq/_2.fastq}"
-
-    # Build a short sample name.
-    # Step 1: ${VAR##*/} removes everything up to and including the last "/", i.e. remove path
-    # Step 2: ${VAR%pattern} removes "pattern" from the END, leaving just the sample name
+    R2="${R1/_R1.trimmed/_R2.trimmed}"
     SAMPLE="${R1##*/}"
-    SAMPLE="${SAMPLE%_1.fastq.gz}"
+    SAMPLE="${SAMPLE%_R1.trimmed.fastq.gz}"
+
+    # Fail loudly instead of silently running with the wrong files
+    if [[ "$R1" == "$R2" || ! -f "$R2" ]]; then
+        echo "ERROR: bad R2 for $R1 -> $R2" >&2
+        continue
+    fi
 
     echo "$R1 $R2 $SAMPLE"
 
     STAR \
      --quantMode GeneCounts \
      --genomeDir ./Star_index \
-     --readFilesIn $R1 $R2 \
+     --readFilesIn "$R1" "$R2" \
      --readFilesCommand zcat \
      --outFileNamePrefix ${SAMPLE}. \
      --outSAMtype BAM SortedByCoordinate \
-     --runThreadN 8 \
+     --runThreadN 20 \
      --outTmpDir ./tmp_${SAMPLE}
 
 done
