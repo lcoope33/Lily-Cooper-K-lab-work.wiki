@@ -34,7 +34,7 @@ mkdir -p bcftools_output/stats
 ## 01 Run FastQC and MultiQC
 for file in *fastq.gz
 do
-    fastqc -t 2 "$file" -o fastqc_output
+    fastqc -t 10 "$file" -o fastqc_output
 done
 
 multiqc fastqc_output -o fastqc_output
@@ -51,7 +51,7 @@ do
         --in2 "${basename}_R2.fastq.gz" \
         --out2 "fastp_output/${basename}_R2.trimmed.fastq.gz" \
         --detect_adapter_for_pe \
-        --thread 2 \
+        --thread 10 \
         --json "fastp_output/${basename}.fastp.json" \
         --html "fastp_output/${basename}.fastp.html"
 done
@@ -86,7 +86,7 @@ do
     fi
 
     bwa-mem2 mem \
-        -t 2 \
+        -t 40 \
         "$GENOME" \
         "$R1" \
         "$R2" \
@@ -118,7 +118,7 @@ bcftools mpileup \
 | bcftools call \
     -m \
     -v \
-    --ploidy 2 \
+    --ploidy 1 \
     -Oz \
     -o "$RAW_VCF"
 
