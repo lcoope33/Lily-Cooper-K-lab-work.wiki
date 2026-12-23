@@ -297,7 +297,7 @@ bcftools view \
 | bcftools +setGT \
     -Ou -- \
     -t q -n . \
-    -i 'FMT/DP<10 | FMT/DP>100' \
+    -i 'FMT/DP<5 | FMT/DP>100' \
 | bcftools +fill-tags \
     -Ou -- \
     -t F_MISSING,MAF \
