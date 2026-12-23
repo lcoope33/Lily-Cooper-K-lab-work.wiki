@@ -125,37 +125,31 @@ do
 
     # Step 1: Alignment with sample-specific read groups
     bwa-mem2 mem \
-        -t 8 \
+        -t 20 \
         -R "@RG\tID:${SAMPLE}\tSM:${SAMPLE}\tPL:ILLUMINA" \
         "$GENOME" \
         "$R1" \
         "$R2" \
-    | samtools sort -n \
-        -@ 4 \
-        -o "bwa_output/temp/${SAMPLE}.namesort.bam" -
+| samtools sort -n \
+    -@ 3 \
+    -T "bwa_output/temp/${SAMPLE}.name" \
+    - \
+| samtools fixmate -m \
+    -@ 2 \
+    - - \
+| samtools sort \
+    -@ 3 \
+    -T "bwa_output/temp/${SAMPLE}.coord" \
+    - \
+| samtools markdup \
+    -@ 2 \
+    - \
+    "bwa_output/${SAMPLE}.sorted.bam"
 
-    # Step 2: Fix mate information
-    samtools fixmate -m \
-        -@ 4 \
-        "bwa_output/temp/${SAMPLE}.namesort.bam" \
-        "bwa_output/temp/${SAMPLE}.fixmate.bam"
-
-    # Step 3: Coordinate sorting
-    samtools sort \
-        -@ 4 \
-        -o "bwa_output/temp/${SAMPLE}.coordsort.bam" \
-        "bwa_output/temp/${SAMPLE}.fixmate.bam"
-
-    # Step 4: Mark duplicates
-    samtools markdup \
-        -@ 4 \
-        "bwa_output/temp/${SAMPLE}.coordsort.bam" \
-        "bwa_output/${SAMPLE}.sorted.bam"
-
-    # Step 5: Index BAM
-    samtools index \
-        -@ 4 \
-        "bwa_output/${SAMPLE}.sorted.bam"
+# Index final BAM
+samtools index \
+    -@ 2 \
+    "bwa_output/${SAMPLE}.sorted.bam"
 
     # Step 6: Remove intermediate files
     rm "bwa_output/temp/${SAMPLE}.namesort.bam"
@@ -283,6 +277,7 @@ bcftools mpileup \
     -m \
     -v \
     --ploidy 1 \
+    --threads 8 \
     -Oz \
     -o "$RAW_VCF"
 
@@ -293,6 +288,7 @@ bcftools index -f "$RAW_VCF"
 # ==========================================
 
 bcftools view \
+    --threads 8 \
     -m2 -M2 -v snps \
     "$RAW_VCF" -Ou \
 | bcftools filter \
